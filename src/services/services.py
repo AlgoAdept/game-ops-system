@@ -283,7 +283,6 @@ class SuspiciousDetectionService:
         "max_score": 50000,
         "min_match_duration_sec": 30,
         "max_kd_ratio": 20.0,
-        "ping_region_threshold": 150
     }
     
     PATTERN_DETECTION_THRESHOLDS = {
@@ -306,9 +305,41 @@ class SuspiciousDetectionService:
         self.event_bus.subscribe("MATCH_ENDED", self)
     
     def update(self, event):
-        """Observer pattern update - triggered on match end."""
-        if event.get_event_type() == "MATCH_ENDED":
-            self.detect_suspicious_players_instant(event.match)
+        """Triggered automatically after match."""
+
+        if event.get_event_type() != "MATCH_ENDED":
+            return
+
+        print(
+            "\n[Running Instant "
+            "Suspicious Detection]"
+        )
+
+        self.detect_suspicious_players_instant(
+            event.match
+        )
+
+        for stats in event.match.participants:
+
+            player = self.player_repo.read(
+                stats.player_id
+            )
+
+            if (
+                player
+                and player.matches_played > 0
+                and player.matches_played % 5 == 0
+            ):
+
+                print(
+                    f"\n[Running Historical "
+                    f"Analysis for "
+                    f"{player.username}]"
+                )
+
+                self.detect_suspicious_patterns_historical(
+                    player
+                )
     
     def detect_suspicious_players_instant(self, match: Match):
         """
@@ -342,36 +373,84 @@ class SuspiciousDetectionService:
         if stats.kd_ratio > thresholds["max_kd_ratio"]:
             return f"Unrealistic K/D ratio: {stats.kd_ratio:.1f}"
         
-        # Check 4: Unrealistic ping (latency indicates location)
-        if stats.ping_ms > thresholds["ping_region_threshold"]:
-            return f"Suspiciously high ping: {stats.ping_ms}ms"
-        
         return None
     
     def detect_suspicious_patterns_historical(self, player: Player):
         """
-        Layer 2: Pattern detection after multiple matches.
-        Analyze historical data for repeated abnormal behavior.
+        Pattern detection
+        after every 5 matches.
         """
-        matches = self.match_repo.read_by_player(player.player_id)
-        
-        if len(matches) < self.PATTERN_DETECTION_THRESHOLDS["min_matches_for_pattern"]:
-            return  # Not enough data
-        
-        # Analyze recent matches
-        abnormal_count = 0
-        for match in matches[-10:]:  # Last 10 matches
-            stats = match.get_participant(player.player_id)
-            if stats:
-                if self._is_abnormal_score(stats, match):
-                    abnormal_count += 1
-        
-        # Check for pattern
-        abnormality_rate = abnormal_count / min(10, len(matches))
-        if abnormality_rate > self.PATTERN_DETECTION_THRESHOLDS["abnormal_score_frequency"]:
+
+        matches = self.match_repo.read_by_player(
+            player.player_id
+        )
+
+        if len(matches) < 5:
+            return
+
+        recent_matches = matches[-5:]
+
+        high_kd_count = 0
+        abnormal_score_count = 0
+        score_history = []
+
+        for match in recent_matches:
+
+            stats = match.get_participant(
+                player.player_id
+            )
+
+            if not stats:
+                continue
+
+            score_history.append(
+                stats.score
+            )
+
+            if stats.kd_ratio > 10:
+                high_kd_count += 1
+
+            if stats.score > 10000:
+                abnormal_score_count += 1
+
+        avg_score = (
+            sum(score_history)
+            / len(score_history)
+        )
+
+        latest_score = score_history[-1]
+
+        sudden_spike = (
+            latest_score > avg_score * 3
+        )
+
+        reasons = []
+
+        if high_kd_count >= 4:
+            reasons.append(
+                "Repeated High KD Ratio"
+            )
+
+        if abnormal_score_count >= 3:
+            reasons.append(
+                "Repeated Abnormal Scores"
+            )
+
+        if sudden_spike:
+            reasons.append(
+                "Sudden Performance Spike"
+            )
+
+        if reasons:
+
+            print(
+                "\n⚠ Suspicious "
+                "Pattern Detected"
+            )
+
             self._flag_suspicious_player(
                 player,
-                f"Abnormal pattern: {abnormality_rate*100:.0f}% of matches suspicious",
+                ", ".join(reasons),
                 "MEDIUM"
             )
     

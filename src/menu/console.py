@@ -148,41 +148,66 @@ class GameOpsConsole:
     
     def _show_player_menu(self):
         """Show menu for logged-in player."""
+
         print(f"\n--- Player Menu ({self.current_player.username}) ---")
         print("1. View Profile")
         print("2. View Match History")
         print("3. Send Match Invitation")
         print("4. Enter Random Matchmaking")
-        print("5. Simulate Match & Submit Results")
+        print("5. Simulate Match")
         print("6. View Global Leaderboard")
         print("7. View Region Leaderboard")
         print("8. View Suspicious Players")
         print("9. Logout")
         print("-" * 40)
-        
+
         choice = input("Enter choice (1-9): ").strip()
-        
+
         if choice == "1":
             self._view_profile()
+
         elif choice == "2":
             self._view_match_history()
+
         elif choice == "3":
             self._send_invitation()
+
         elif choice == "4":
             self._enter_random_matchmaking()
+
         elif choice == "5":
-            self._simulate_and_submit_match()
+
+            print("\n1. Auto Simulation")
+            print("2. Manual Simulation")
+
+            mode = input(
+                "Choose simulation mode (1-2): "
+            ).strip()
+
+            if mode == "1":
+                self._simulate_and_submit_match()
+
+            elif mode == "2":
+                self._manual_match_input()
+
+            else:
+                print("Invalid option")
+
         elif choice == "6":
             self._view_global_leaderboard()
+
         elif choice == "7":
             self._view_region_leaderboard()
+
         elif choice == "8":
             self._view_suspicious_players()
+
         elif choice == "9":
             self.current_player = None
             print("✓ Logged out")
+
         else:
-            print("Invalid choice. Please try again.")
+            print("Invalid choice.")
     
     def _view_profile(self):
         """View current player profile."""
@@ -289,6 +314,147 @@ class GameOpsConsole:
         print(f"Selected opponent: {opponent.username} (Skill: {opponent.skill_rating:.0f})")
         
         self._create_and_play_match([self.current_player, opponent], "RANDOM")
+
+    def _manual_match_input(self):
+        """Manual match simulation for demo."""
+
+        print("\n--- Manual Match Simulation ---")
+
+        all_players = self.player_service.get_all_players()
+
+        opponents = [
+            p for p in all_players
+            if p.player_id != self.current_player.player_id
+            and not p.suspicious_flag
+        ]
+
+        if not opponents:
+            print("✗ No opponent available")
+            return
+
+        print("\nAvailable Opponents:")
+
+        for idx, player in enumerate(opponents, start=1):
+            print(
+                f"{idx}. {player.username} "
+                f"({player.region})"
+            )
+
+        try:
+            choice = int(
+                input("Choose opponent: ")
+            ) - 1
+
+            opponent = opponents[choice]
+
+        except:
+            print("Invalid selection")
+            return
+
+        players = [
+            self.current_player,
+            opponent
+        ]
+
+        match = self.match_service.create_match(
+            "RANDOM",
+            players
+        )
+
+        if not match:
+            print("✗ Match creation failed")
+            return
+
+        self.match_service.start_match(match)
+
+        player_stats = []
+
+        print(
+            "\nEnter match stats manually"
+        )
+
+        duration = int(
+            input(
+                "\nMatch Duration (seconds): "
+            )
+        )
+
+        match.duration_seconds = duration
+
+        for player in players:
+
+            print(
+                f"\n--- Stats for "
+                f"{player.username} ---"
+            )
+
+            score = int(input("Score: "))
+            kills = int(input("Kills: "))
+            deaths = int(input("Deaths: "))
+            ping = int(input("Ping(ms): "))
+
+            stats = PlayerMatchStats(
+                player_id=player.player_id,
+                match_id=match.match_id,
+                score=score,
+                kills=kills,
+                deaths=deaths,
+                ping_ms=ping
+            )
+
+            player_stats.append(stats)
+
+        print("\nSubmitting results...")
+
+        self.match_service.submit_match_result(
+            match,
+            player_stats
+        )
+
+        print(
+            "\n✓ Match completed"
+        )
+
+        suspicious = (
+            self.suspicious_service
+            .get_suspicious_players()
+        )
+
+        suspicious_names = [
+            p.username
+            for p, _ in suspicious
+        ]
+
+        if (
+            self.current_player.username
+            in suspicious_names
+        ):
+            print(
+                "\n⚠ YOU HAVE BEEN "
+                "FLAGGED AS "
+                "SUSPICIOUS"
+            )
+
+        elif (
+            opponent.username
+            in suspicious_names
+        ):
+            print(
+                f"\n⚠ {opponent.username} "
+                "FLAGGED "
+                "SUSPICIOUS"
+            )
+
+        else:
+            print(
+                "\n✓ No suspicious "
+                "activity detected"
+            )
+
+        print(
+            "\n✓ Leaderboard "
+            "updated"
+        )
     
     def _create_and_play_match(self, players: List[Player], match_type: str):
         """Create match, simulate play, and submit results."""
