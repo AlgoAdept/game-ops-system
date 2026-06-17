@@ -40,7 +40,6 @@ Leaderboard Score = (40% × Total Score)
 **Layer 1 - Instant Heuristics** (triggers immediately):
 - Score > 50,000 in single match
 - K/D ratio > 20
-- Ping > 150ms (network anomaly)
 - Extreme score in < 30 seconds
 
 **Layer 2 - Pattern Analysis** (cumulative):
