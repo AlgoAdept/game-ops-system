@@ -65,12 +65,10 @@ Allows independent evolution of services and easy addition of new consumers.
 
 ## File Structure & Specifications
 
-## File Structure & Specifications
-
 ```
 GameOpsProblem/
 ├── main.py                    # Entry point - initializes console UI
-├── README.md                  # This file
+├── README.md                  
 ├── game_ops.db                # SQLite database (auto-created)
 └── src/
     ├── database/
@@ -276,7 +274,6 @@ No skill-based validation
 Player X submits match:
   Score: 52000 (> 50k) → FLAGGED ❌
   K/D: 25 (> 20) → FLAGGED ❌
-  Ping: 180ms (> 150ms) → FLAGGED ❌
 
 Severity: CRITICAL
 Action: Record flag, increment counter
